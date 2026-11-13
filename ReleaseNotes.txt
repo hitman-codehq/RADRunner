@@ -25,6 +25,9 @@ Version 0.04 (2025.XX.XX):
 
   - Add a 5 second timeout, for all platforms, when the client is trying to connect. Thanks also to George Sokianos
 
+  - Bug Fix: ctrl+c now works on Linux and Mac OS, when the server or client is waiting on network events. Thanks to
+    George Sokianos for the report (https://github.com/hitman-codehq/RADRunner/issues/35)!
+
 Version 0.03 (2025.05.17):
 
   - Bug Fix: The Amiga OS version of the "execute" command was crashing on OS4. Many thanks to Colin Wenzel of the OS4

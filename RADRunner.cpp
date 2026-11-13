@@ -3,6 +3,7 @@
 #include <Args.h>
 #include <Lex.h>
 #include <StdTextFile.h>
+#include <StdThread.h>
 #include <Yggdrasil/Commands.h>
 #include <memory>
 #include <string.h>
@@ -55,6 +56,127 @@ static const char g_accVersion[] = "$VER: RADRunner 0.03 (17.05.2025)";
 static const char g_template[] = "DIR/K,EXECUTE/K,GET/K,PORT/K,SCRIPT/K,SEND/K,SERVER/S,SHUTDOWN/S,STACKSIZE/K,REMOTE";
 
 static RArgs g_args;				/* Contains the parsed command line arguments */
+
+// TODO: CAW - This will need to be persistent and atomic
+// std::atomic<bool> m_shutdown{false};
+bool m_shutdown = false;
+std::vector<RStdThread> m_threads;
+
+/**
+ * Short description.
+ * Long multi line description.
+ *
+ * @pre		Some precondition here
+ *
+ * @date	Friday 13-Nov-2026 7:01 am, Rose Park Hotel, Tokyo Minami-Funabashi TODO
+ * @param	Parameter		Description
+ * @return	Return value
+ */
+
+static void HandleConnection(RSocket &a_socket)
+{
+	int selectResult;
+
+	SCommand command;
+	fd_set socketSet;
+
+	try
+	{
+		FD_ZERO(&socketSet);
+		FD_SET(a_socket.m_socket, &socketSet);
+
+		/* Ensure that the client that just connected is a RADRunner client, which will always send a */
+		/* signature as soon as it connects */
+		char clientSignature[4];
+
+		a_socket.read(clientSignature, sizeof(clientSignature));
+
+		if (memcmp(clientSignature, g_signature, 4) != 0)
+		{
+			Utils::Error("Connected client is not an instance of RADRunner, closing connection");
+			m_shutdown = true;
+		}
+
+		while (!g_break && !m_shutdown)
+		{
+			selectResult = select(FD_SETSIZE, &socketSet, nullptr, nullptr, nullptr);
+
+			if (selectResult > 0)
+			{
+				a_socket.read(&command, sizeof(command));
+
+				SWAP(&command.m_command);
+				SWAP(&command.m_size);
+
+				/* Handlers are stored in a shared_ptr so that they are freed if an exception */
+				/* occurs, but we allocate them with new (rather than std::make_shared()) as we */
+				/* need them to be zero initialised by MungWall */
+				std::shared_ptr<CHandler> handler(nullptr);
+
+				if (command.m_command == EVersion)
+				{
+					handler = std::shared_ptr<CHandler>(new CVersion(&a_socket, command));
+				}
+				else if (command.m_command == EDelete)
+				{
+					handler = std::shared_ptr<CHandler>(new CDelete(&a_socket, command));
+				}
+				else if (command.m_command == EDir)
+				{
+					handler = std::shared_ptr<CHandler>(new CDir(&a_socket, command));
+				}
+				else if (command.m_command == EExecute)
+				{
+					handler = std::shared_ptr<CHandler>(new CExecute(&a_socket, command));
+				}
+				else if (command.m_command == EFileInfo)
+				{
+					handler = std::shared_ptr<CHandler>(new CFileInfo(&a_socket, command));
+				}
+				else if (command.m_command == EGet)
+				{
+					handler = std::shared_ptr<CHandler>(new CGet(&a_socket, command));
+				}
+				else if (command.m_command == ERename)
+				{
+					handler = std::shared_ptr<CHandler>(new CRename(&a_socket, command));
+				}
+				else if (command.m_command == ESend)
+				{
+					handler = std::shared_ptr<CHandler>(new CSend(&a_socket, command));
+				}
+				else if (command.m_command == EShutdown)
+				{
+					m_shutdown = true;
+				}
+				else
+				{
+					a_socket.write("invalid");
+				}
+
+				if (handler != nullptr)
+				{
+					handler->execute();
+					handler = nullptr;
+				}
+			}
+			else if (selectResult == -1)
+			{
+				m_shutdown = true;
+			}
+		}
+	}
+	catch (RSocket::Error &a_exception)
+	{
+		/* If the result was 0 then the remote socket has been closed and we want to go back to listening. */
+		/* Otherwise it is a "real" socket error, so display an error and shut down */
+		if (a_exception.m_result != 0)
+		{
+			printf("Unable to perform I/O on socket (Error = %d)\n", a_exception.m_result);
+			m_shutdown = true;
+		}
+	}
+}
 
 /**
  * Processes the given script file and executes its contents.
@@ -321,6 +443,17 @@ static TResult StartClient(unsigned short a_port, int a_stackSize)
 }
 
 /**
+ * Short description.
+ * Long multi line description.
+ *
+ * @pre		Some precondition here
+ *
+ * @date	Saturday 14-Nov-2026 8:22 am, Code HQ Tokyo Tsukuda
+ * @param	Parameter		Description
+ * @return	Return value
+ */
+
+/**
  * Launches RADRunner in server mode.
  * This method must be executed when RADRunner is launched in server mode.  It will listen on a socket for
  * incoming connections and, when received, will process whatever commands are received from the client.  At
@@ -332,11 +465,8 @@ static TResult StartClient(unsigned short a_port, int a_stackSize)
 
 static void StartServer(unsigned short a_port)
 {
-	bool shutdown = false;
-	int result, selectResult;
+	int result;
 	RSocket socket;
-	SCommand command;
-	fd_set socketSet;
 
 	printf("Starting RADRunner server\n");
 
@@ -346,130 +476,56 @@ static void StartServer(unsigned short a_port)
 		{
 			do
 			{
-				printf("Listening for a client connection... ");
-				fflush(stdout);
+				RSocket newSocket;
 
-				if ((result = socket.accept()) == KErrNone)
+				if ((result = socket.accept(&newSocket)) == KErrNone)
 				{
-					printf("connected\n");
+					m_threads.emplace_back();
 
-					try
+					if (m_threads.back().start([socket = std::move(newSocket)]() mutable
+						{
+							//connection.switchToThread(); // Amiga: ReleaseSocket()/ObtainSocket(). Elsewhere: no-op
+							HandleConnection(socket);
+						}))
 					{
-						FD_ZERO(&socketSet);
-						FD_SET(socket.m_socket, &socketSet);
-
-						/* Ensure that the client that just connected is a RADRunner client, which will always send a */
-						/* signature as soon as it connects */
-						char clientSignature[4];
-
-						socket.read(clientSignature, sizeof(clientSignature));
-
-						if (memcmp(clientSignature, g_signature, 4) != 0)
-						{
-							Utils::Error("Connected client is not an instance of RADRunner, closing connection");
-							shutdown = true;
-						}
-
-						while (!g_break && !shutdown)
-						{
-							selectResult = select(FD_SETSIZE, &socketSet, nullptr, nullptr, nullptr);
-
-							if (selectResult > 0)
-							{
-								socket.read(&command, sizeof(command));
-
-								SWAP(&command.m_command);
-								SWAP(&command.m_size);
-
-								printf("Received request \"%s\"\n", g_commandNames[command.m_command]);
-
-								/* Handlers are stored in a shared_ptr so that they are freed if an exception */
-								/* occurs, but we allocate them with new (rather than std::make_shared()) as we */
-								/* need them to be zero initialised by MungWall */
-								std::shared_ptr<CHandler> handler(nullptr);
-
-								if (command.m_command == EVersion)
-								{
-									handler = std::shared_ptr<CHandler>(new CVersion(&socket, command));
-								}
-								else if (command.m_command == EDelete)
-								{
-									handler = std::shared_ptr<CHandler>(new CDelete(&socket, command));
-								}
-								else if (command.m_command == EDir)
-								{
-									handler = std::shared_ptr<CHandler>(new CDir(&socket, command));
-								}
-								else if (command.m_command == EExecute)
-								{
-									handler = std::shared_ptr<CHandler>(new CExecute(&socket, command));
-								}
-								else if (command.m_command == EFileInfo)
-								{
-									handler = std::shared_ptr<CHandler>(new CFileInfo(&socket, command));
-								}
-								else if (command.m_command == EGet)
-								{
-									handler = std::shared_ptr<CHandler>(new CGet(&socket, command));
-								}
-								else if (command.m_command == ERename)
-								{
-									handler = std::shared_ptr<CHandler>(new CRename(&socket, command));
-								}
-								else if (command.m_command == ESend)
-								{
-									handler = std::shared_ptr<CHandler>(new CSend(&socket, command));
-								}
-								else if (command.m_command == EShutdown)
-								{
-									printf("shutdown: Exiting\n");
-									shutdown = true;
-								}
-								else
-								{
-									printf("Invalid command received: %d\n", command.m_command);
-									socket.write("invalid");
-								}
-
-								if (handler != nullptr)
-								{
-									handler->execute();
-									handler = nullptr;
-								}
-							}
-							else if (selectResult == -1)
-							{
-								shutdown = true;
-							}
-						}
 					}
-					catch (RSocket::Error &a_exception)
+					else
 					{
-						/* If the result was 0 then the remote socket has been closed and we want to go back to listening. */
-						/* Otherwise it is a "real" socket error, so display an error and shut down */
-						if (a_exception.m_result != 0)
+						if (result != KErrBreak)
 						{
-							printf("Unable to perform I/O on socket (Error = %d)\n", a_exception.m_result);
-							shutdown = true;
+							printf("failed (Error = %d)\n", result);
 						}
+
+						m_shutdown = true;
+
+						m_threads.pop_back();
+						newSocket.close();
 					}
+
+					// Periodically, e.g. each time accept() returns
+					/*m_threads.erase(
+						std::remove_if(m_threads.begin(), m_threads.end(),
+							[](const RStdThread& a_thread) { return a_thread.isFinished(); }),
+						m_threads.end());*/
 				}
-				else
+				else if (result != KErrTimeOut)
 				{
-					if (result != KErrBreak)
-					{
-						printf("failed (Error = %d)\n", result);
-					}
-
-					shutdown = true;
+					printf("Unable to accept socket connection (Error = %d)\n", result);
+					m_shutdown = true;
 				}
 			}
-			while (!g_break && !shutdown);
+			while (!g_break && !m_shutdown);
+
+			/* We are shutting down, so wait for all threads to end */
+			for (auto it = m_threads.begin(); it != m_threads.end(); ++it)
+			{
+				it->close();
+			}
 		}
 		else
 		{
 			printf("Unable to listen on socket (Error = %d)\n", result);
-			shutdown = true;
+			m_shutdown = true;
 		}
 
 		socket.close();
@@ -477,7 +533,7 @@ static void StartServer(unsigned short a_port)
 	else
 	{
 		Utils::Error("Unable to open socket (Error = %d)", result);
-		shutdown = true;
+		m_shutdown = true;
 	}
 
 	if (g_break)
@@ -505,7 +561,7 @@ int main(int a_argc, char *a_argv[])
 	/* Install a ctrl+c handler so we can handle ctrl+c being pressed and shut down the scan */
 	/* properly */
 
-	Utils::setSignal();
+	//Utils::setSignal();
 
 	/* Parse the command line parameters passed in and make sure they are formatted correctly */
 

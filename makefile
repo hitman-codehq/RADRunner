@@ -1,8 +1,9 @@
 
-CFLAGS = -c -fno-asynchronous-unwind-tables -std=gnu++14 -Wall -Wextra
+CFLAGS = -c -g -std=gnu++14 -Wall -Wextra
+#CFLAGS += -Wdeprecated-copy-with-dtor
 IFLAGS = -I../StdFuncs -D__USE_INLINE__
 LFLAGS = -L../StdFuncs/$(OBJ)
-LIBS = -lStdFuncs
+LIBS = -g -lStdFuncs -lwsock32
 
 ifdef PREFIX
 	AR = @$(PREFIX)ar
