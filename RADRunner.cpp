@@ -499,7 +499,7 @@ static void StartServer(unsigned short a_port)
 
 int main(int a_argc, char *a_argv[])
 {
-	int port = 80, stackSize = 0, result;
+	int port = 8080, stackSize = 0, result;
 	TResult clientResult{KErrNone, 0};
 
 	/* Install a ctrl+c handler so we can handle ctrl+c being pressed and shut down the scan */

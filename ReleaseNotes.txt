@@ -20,6 +20,8 @@ Colin Ward AKA Hitman/Code HQ
 
 Version 0.04 (2025.XX.XX):
 
+  - Now listens on port 8080 by default, to avoid requiring special permissions on Linux
+
   - Handle ctrl+c being pressed while trying to connect. Thanks to George Sokianos AKA @walkero-gr for the report!
     https://github.com/hitman-codehq/RADRunner/issues/35
 
