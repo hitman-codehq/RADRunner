@@ -72,7 +72,7 @@ $ RADRunner SERVER
 That's it!  There's no mucking around with configuration files in /etc on Unix or Devs: on Amiga OS or c:\Windows on Windows.
 One of the key features of RADRunner is that it is "zero configuration" and "just works".  This is what makes it useful for
 bootstrapping brand new Vampires with only a TCP/IP stack installed!  The server is now listening for incoming connections
-on port 80.
+on port 8080.
 
 In client mode, usage tends to follow the pattern:
 
@@ -261,7 +261,7 @@ on the original file.  Protection bits such as the script bit (on Amiga OS) are 
 ### PORT/K \<port\>
 
 This argument is meant to be used in conjunction with other commands, to direct RADRunner to use a different port to the
-default, which is port 80.  This is useful when that port is being used for something else or is blocked.
+default, which is port 8080.  This is useful when that port is being used for something else or is blocked.
 
 For example, to start a server on port 68000 (every Amiga user's favourite number):
 
