@@ -342,14 +342,14 @@ static void StartServer(unsigned short a_port)
 
 	if ((result = socket.open(nullptr, a_port)) == KErrNone)
 	{
-		if ((result = socket.listen(a_port)) == KErrNone)
+		if ((result = socket._listen(a_port)) == KErrNone)
 		{
 			do
 			{
 				printf("Listening for a client connection... ");
 				fflush(stdout);
 
-				if ((result = socket.accept()) == KErrNone)
+				if ((result = socket._accept()) == KErrNone)
 				{
 					printf("connected\n");
 

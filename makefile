@@ -8,9 +8,8 @@ ifdef PREFIX
 	AR = @$(PREFIX)ar
 	CC = @$(PREFIX)g++
 	LD = @$(PREFIX)g++
-	STRIP = @$(PREFIX)strip
-
 	LIBS += -lauto
+	STRIP = @$(PREFIX)strip
 	STRIP_FLAGS = -R.comment
 else
 	AR = @ar
@@ -36,7 +35,6 @@ ifdef PREFIX
 	else
 		CFLAGS += -mcrt=clib2
 		LFLAGS += -mcrt=clib2
-		LIBS += -lnet
 	endif
 endif
 
