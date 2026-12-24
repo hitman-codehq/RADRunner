@@ -281,6 +281,14 @@ TResult CSend::sendRequest()
 
 	delete [] reinterpret_cast<unsigned char *>(fileInfo);
 
+	/* Wait for the server to confirm that it accepted the file, so that refusals are reported */
+	readResponse();
+
+	if (m_response.m_result != KErrNone)
+	{
+		Utils::Error("send: Remote refused file \"%s\" (error %d)", m_fileName, m_response.m_result);
+	}
+
 	return TResult{};
 }
 

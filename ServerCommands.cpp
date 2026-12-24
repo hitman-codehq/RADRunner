@@ -329,11 +329,22 @@ void CSend::execute()
 	m_fileName = fileInfo->m_fileName;
 
 	/* Transfer the file from the remote client */
-	if (readFile(m_fileName) == KErrNone)
+	TResponse response;
+
+	response.m_result = readFile(m_fileName);
+
+	/* And set its datestamp and protection bits, if it was written successfully */
+	if (response.m_result == KErrNone)
 	{
-		/* And set its datestamp and protection bits */
 		setFileInformation(*fileInfo);
 	}
+
+	/* Always reply so that the client knows whether the file was accepted */
+	response.m_subResult = 0;
+	response.m_size = 0;
+	SWAP(&response.m_result);
+
+	m_socket->write(&response, sizeof(response));
 }
 
 /**
